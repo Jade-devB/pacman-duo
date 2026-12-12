@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PAC-MAN DUO — 2 Joueurs Arcade</title>
+  <link rel="stylesheet" href="styles/arcade.css" />
+</head>
+<body>
+  <div class="arcade-shell">
+    <div id="error-banner" class="error-banner hidden" role="alert"></div>
+
+    <header class="hud">
+      <div class="player-card p1">
+        <div class="player-badge">
+          <span class="pac-icon p1-icon"></span>
+          <span>JOUEUR 1</span>
+        </div>
+        <div class="score-value" id="p1-score">0</div>
+        <div class="lives-row" id="p1-lives" aria-label="Vies Joueur 1"></div>
+        <div class="controls-hint">Flèches &uarr; &darr; &larr; &rarr;</div>
+      </div>
+
+      <div class="center-hud">
+        <div class="title-mini">PAC-MAN <span class="duo-tag">DUO</span></div>
+        <div class="stats-pill">
+          <span>NIVEAU <strong id="level-display">1</strong></span>
+          <span class="divider">|</span>
+          <span>RECORD <strong id="highscore-display">0</strong></span>
+        </div>
+        <div class="coop-total" id="coop-total-wrap">
+          SCORE ÉQUIPE : <strong id="team-score">0</strong>
+        </div>
+        <div class="toolbar">
+          <button type="button" id="btn-pause" class="tool-btn" title="Pause (P)">⏸ Pause</button>
+          <button type="button" id="btn-sound" class="tool-btn" title="Son (M)">🔊 Son</button>
+          <button type="button" id="btn-layout" class="tool-btn" title="Changer disposition J2">⌨️ J2: ZQSD</button>
+          <button type="button" id="btn-menu" class="tool-btn" title="Menu principal">🏠 Menu</button>
+        </div>
+      </div>
+
+      <div class="player-card p2" id="p2-card">
+        <div class="player-badge">
+          <span class="pac-icon p2-icon"></span>
+          <span>JOUEUR 2</span>
+        </div>
+        <div class="score-value" id="p2-score">0</div>
+        <div class="lives-row" id="p2-lives" aria-label="Vies Joueur 2"></div>
+        <div class="controls-hint" id="p2-controls-hint">Touches Z Q S D</div>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="588" height="651"></canvas>
+
+      <!-- Menu / Écran d'accueil -->
+      <div class="overlay" id="menu-overlay">
+        <div class="overlay-card">
+          <h1 class="arcade-title">PAC-MAN <span class="duo-tag">DUO</span></h1>
+          <p class="subtitle">Affrontez le labyrinthe ensemble ou en duel sur le même clavier !</p>
+
+          <div class="mode-grid">
+            <button type="button" class="mode-btn selected" data-mode="coop">
+              <span class="mode-title">🤝 2 Joueurs Co-op</span>
+              <span class="mode-desc">Videz le labyrinthe ensemble et cumulez le score d'équipe !</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="versus">
+              <span class="mode-title">⚔️ 2 Joueurs Versus</span>
+              <span class="mode-desc">Course aux points ! Le meilleur score à la fin remporte la manche.</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="solo">
+              <span class="mode-title">🕹️ 1 Joueur Solo</span>
+              <span class="mode-desc">Mode arcade classique avec le Joueur 1 uniquement.</span>
+            </button>
+          </div>
+
+          <div class="legend-box">
+            <div class="legend-item">
+              <span class="pac-icon p1-icon"></span>
+              <span><strong>J1 (Jaune)</strong> : Flèches directionnelles</span>
+            </div>
+            <div class="legend-item">
+              <span class="pac-icon p2-icon"></span>
+              <span>
+                <strong>J2 (Vert Néon)</strong> : <span id="menu-p2-keys">Z Q S D</span>
+                <button type="button" id="menu-toggle-keys" class="inline-toggle">Passer en WASD</button>
+              </span>
+            </div>
+          </div>
+
+          <button type="button" id="btn-start" class="start-btn">LANCER LA PARTIE</button>
+        </div>
+      </div>
+
+      <!-- Écran Pause / Fin de partie -->
+      <div class="overlay hidden" id="status-overlay">
+        <div class="overlay-card compact">
+          <h2 id="status-title">PAUSE</h2>
+          <p id="status-message"></p>
+          <div id="status-scores" class="status-scores"></div>
+          <div class="status-actions">
+            <button type="button" id="btn-resume" class="start-btn">REPRENDRE</button>
+            <button type="button" id="btn-restart" class="secondary-btn">REJOUER</button>
+            <button type="button" id="btn-back-menu" class="secondary-btn">MENU</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Scripts chargés dans l'ordre (compatibles directement via file://) -->
+  <script src="js/audio.js"></script>
+  <script src="js/labyrinthe.js"></script>
+  <script src="js/joueurs.js"></script>
+  <script src="js/fantomes.js"></script>
+  <script src="js/jeu.js"></script>
+</body>
+</html>
