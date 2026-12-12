@@ -4,7 +4,7 @@
   const PacManDuo = (global.PacManDuo = global.PacManDuo || {});
 
   function createGhosts(state) {
-    const { DIRS } = PacManDuo.Labyrinthe;
+    const { DIRS } = PacManDuo.Config;
     const speedBoost = Math.min(2.0, (state.level - 1) * 0.28);
     const baseSpeed = 6.3 + speedBoost;
 
@@ -17,7 +17,7 @@
         dir: DIRS.LEFT,
         homeX: 25,
         homeY: 1,
-        mode: 'active', // 'house' | 'exiting' | 'active' | 'frightened' | 'eaten'
+        mode: 'active',
         houseTimer: 0,
         speed: baseSpeed + 0.15,
       },
@@ -95,55 +95,37 @@
   function getGhostTarget(state, g) {
     if (g.mode === 'eaten') return { x: 13, y: 14 };
     if (g.mode === 'exiting') return { x: 13, y: 11 };
+    if (state.scatterMode) return { x: g.homeX, y: g.homeY };
 
-    if (state.scatterMode) {
-      return { x: g.homeX, y: g.homeY };
-    }
+    const target = getNearestAlivePlayer(state, g.x, g.y);
+    if (!target) return { x: g.homeX, y: g.homeY };
 
-    const targetPlayer = getNearestAlivePlayer(state, g.x, g.y);
-    if (!targetPlayer) return { x: g.homeX, y: g.homeY };
-
-    if (g.name === 'Blinky') {
-      return { x: targetPlayer.x, y: targetPlayer.y };
-    }
-
+    if (g.name === 'Blinky') return { x: target.x, y: target.y };
     if (g.name === 'Pinky') {
-      return {
-        x: targetPlayer.x + targetPlayer.dir.x * 4,
-        y: targetPlayer.y + targetPlayer.dir.y * 4,
-      };
+      return { x: target.x + target.dir.x * 4, y: target.y + target.dir.y * 4 };
     }
-
     if (g.name === 'Inky') {
       const blinky = state.ghosts[0];
-      const aheadX = targetPlayer.x + targetPlayer.dir.x * 2;
-      const aheadY = targetPlayer.y + targetPlayer.dir.y * 2;
-      return {
-        x: aheadX + (aheadX - blinky.x),
-        y: aheadY + (aheadY - blinky.y),
-      };
+      const aheadX = target.x + target.dir.x * 2;
+      const aheadY = target.y + target.dir.y * 2;
+      return { x: aheadX + (aheadX - blinky.x), y: aheadY + (aheadY - blinky.y) };
     }
 
-    const distSq = (targetPlayer.x - g.x) ** 2 + (targetPlayer.y - g.y) ** 2;
-    if (distSq > 64) {
-      return { x: targetPlayer.x, y: targetPlayer.y };
-    }
-    return { x: g.homeX, y: g.homeY };
+    const distSq = (target.x - g.x) ** 2 + (target.y - g.y) ** 2;
+    return distSq > 64 ? { x: target.x, y: target.y } : { x: g.homeX, y: g.homeY };
   }
 
   function chooseGhostDirection(state, g, col, row) {
-    const { DIRS, DIR_LIST, canEntityPass, oppositeDir } = PacManDuo.Labyrinthe;
+    const { DIRS, DIR_LIST } = PacManDuo.Config;
+    const { canEntityPass, oppositeDir } = PacManDuo.Labyrinthe;
     const allowGate = g.mode === 'exiting' || g.mode === 'eaten';
     const rev = oppositeDir(g.dir);
 
     let options = DIR_LIST.filter(
       (d) => d !== rev && canEntityPass(state, col + d.x, row + d.y, true, allowGate)
     );
-
     if (options.length === 0) {
-      options = DIR_LIST.filter((d) =>
-        canEntityPass(state, col + d.x, row + d.y, true, allowGate)
-      );
+      options = DIR_LIST.filter((d) => canEntityPass(state, col + d.x, row + d.y, true, allowGate));
     }
     if (options.length === 0) return DIRS.NONE;
 
@@ -154,11 +136,8 @@
     const target = getGhostTarget(state, g);
     let bestDir = options[0];
     let bestDist = Infinity;
-
     for (const d of options) {
-      const nx = col + d.x;
-      const ny = row + d.y;
-      const dist = (nx - target.x) ** 2 + (ny - target.y) ** 2;
+      const dist = (col + d.x - target.x) ** 2 + (row + d.y - target.y) ** 2;
       if (dist < bestDist) {
         bestDist = dist;
         bestDir = d;
@@ -168,13 +147,8 @@
   }
 
   function updateGhost(state, g, dt) {
-    const {
-      COLS,
-      DIRS,
-      wrapCol,
-      isAtCenter,
-      distToNextCenter,
-    } = PacManDuo.Labyrinthe;
+    const { COLS, DIRS } = PacManDuo.Config;
+    const { wrapCol, isAtCenter, distToNextCenter } = PacManDuo.Labyrinthe;
 
     if (g.mode === 'house') {
       g.houseTimer -= dt;
@@ -188,12 +162,12 @@
       return;
     }
 
-    let currentSpeed = g.speed;
-    if (g.mode === 'frightened') currentSpeed = g.speed * 0.62;
-    else if (g.mode === 'eaten') currentSpeed = g.speed * 1.85;
-    else if (Math.round(g.y) === 14 && (g.x < 5 || g.x > 22)) currentSpeed = g.speed * 0.65;
+    let speed = g.speed;
+    if (g.mode === 'frightened') speed *= 0.62;
+    else if (g.mode === 'eaten') speed *= 1.85;
+    else if (Math.round(g.y) === 14 && (g.x < 5 || g.x > 22)) speed *= 0.65;
 
-    let remaining = currentSpeed * dt;
+    let remaining = speed * dt;
     let guard = 0;
 
     while (remaining > 1e-5 && guard < 4) {
@@ -220,7 +194,6 @@
         distToNextCenter(g.x, g.dir.x),
         distToNextCenter(g.y, g.dir.y)
       );
-
       const move = Math.min(remaining, stepToCenter);
       g.x += g.dir.x * move;
       g.y += g.dir.y * move;
@@ -232,7 +205,7 @@
     }
   }
 
-  function handleGhostPlayerCollisions(state, callbacks) {
+  function handleCollisions(state, callbacks) {
     for (const p of state.players) {
       if (!p.alive) continue;
 
@@ -272,10 +245,8 @@
               });
             }
 
-            const anyAliveOrRespawning = state.players.some((pl) => pl.lives > 0);
-            if (!anyAliveOrRespawning) {
-              callbacks.updateHUD();
-              callbacks.triggerGameOver();
+            if (!state.players.some((pl) => pl.lives > 0)) {
+              callbacks.onGameOver();
               return;
             }
           }
@@ -284,81 +255,10 @@
     }
   }
 
-  function drawGhost(ctx, state, g) {
-    const { TILE } = PacManDuo.Labyrinthe;
-    const cx = (g.x + 0.5) * TILE;
-    const cy = (g.y + 0.5) * TILE;
-    const r = TILE * 0.45;
-
-    let bodyColor = g.color;
-    const isFright = g.mode === 'frightened';
-    const isEaten = g.mode === 'eaten';
-
-    if (isFright) {
-      const blinking = state.frightenedTimer < 2.2 && Math.floor(state.animTime * 10) % 2 === 0;
-      bodyColor = blinking ? '#f8fafc' : '#2563eb';
-    }
-
-    ctx.save();
-    ctx.translate(cx, cy);
-
-    if (!isEaten) {
-      ctx.shadowColor = bodyColor;
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = bodyColor;
-
-      ctx.beginPath();
-      ctx.arc(0, -1, r, Math.PI, 0, false);
-      ctx.lineTo(r, r);
-      const wave = Math.sin(state.animTime * 14 + g.x) * 1.4;
-      ctx.lineTo(r * 0.55, r - 2.5 + wave);
-      ctx.lineTo(r * 0.18, r);
-      ctx.lineTo(-r * 0.18, r - 2.5 - wave);
-      ctx.lineTo(-r * 0.55, r);
-      ctx.lineTo(-r, r - 2 + wave);
-      ctx.closePath();
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-
-    if (isFright) {
-      const eyeColor = bodyColor === '#f8fafc' ? '#ef4444' : '#fde047';
-      ctx.fillStyle = eyeColor;
-      ctx.fillRect(-4, -3, 2.5, 2.5);
-      ctx.fillRect(1.5, -3, 2.5, 2.5);
-      ctx.strokeStyle = eyeColor;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-5, 3);
-      ctx.lineTo(-2.5, 1.5);
-      ctx.lineTo(0, 3);
-      ctx.lineTo(2.5, 1.5);
-      ctx.lineTo(5, 3);
-      ctx.stroke();
-    } else {
-      const lx = g.dir.x * 1.8;
-      const ly = g.dir.y * 1.8;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-3.4, -2, 3.1, 0, Math.PI * 2);
-      ctx.arc(3.4, -2, 3.1, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(-3.4 + lx, -2 + ly, 1.6, 0, Math.PI * 2);
-      ctx.arc(3.4 + lx, -2 + ly, 1.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
-  }
-
   PacManDuo.Fantomes = {
     createGhosts,
     activateFrightenedMode,
     updateGhost,
-    handleGhostPlayerCollisions,
-    drawGhost,
+    handleCollisions,
   };
 })(window);

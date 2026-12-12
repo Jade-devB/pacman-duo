@@ -1,0 +1,58 @@
+:root {
+  --bg: #070913;
+  --panel: #0f1428;
+  --panel-border: #25346b;
+  --p1-color: #ffd700;
+  --p2-color: #22ff88;
+  --accent: #3b82f6;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --danger: #ff3b5c;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  background: radial-gradient(circle at top, #101938 0%, var(--bg) 65%);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  user-select: none;
+}
+
+button {
+  font-family: inherit;
+  touch-action: manipulation;
+}
+
+.arcade-shell {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.error-banner {
+  width: 100%;
+  background: rgba(255, 59, 92, 0.15);
+  border: 1px solid var(--danger);
+  color: #fecdd3;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.error-banner.hidden {
+  display: none;
+}

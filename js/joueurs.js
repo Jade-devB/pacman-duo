@@ -4,7 +4,7 @@
   const PacManDuo = (global.PacManDuo = global.PacManDuo || {});
 
   function createPlayers(state, preserveScores = false) {
-    const { DIRS } = PacManDuo.Labyrinthe;
+    const { DIRS } = PacManDuo.Config;
     const prev = state.players;
     const isSolo = state.mode === 'solo';
 
@@ -50,7 +50,7 @@
             : prev[1].lives
           : 3;
 
-      const p2 = {
+      list.push({
         id: 2,
         name: 'J2',
         color: '#22ff88',
@@ -70,8 +70,7 @@
         invulnTimer: 0,
         respawnTimer: 0,
         mouthPhase: Math.PI * 0.5,
-      };
-      list.push(p2);
+      });
     }
 
     state.players = list;
@@ -85,7 +84,7 @@
   }
 
   function checkFruitSpawn(state) {
-    const { FRUIT_TYPES } = PacManDuo.Labyrinthe;
+    const { FRUIT_TYPES } = PacManDuo.Config;
     const eaten = state.totalPellets - state.pelletsRemaining;
     if (
       (state.fruitSpawnedCount === 0 && eaten >= 65) ||
@@ -93,26 +92,14 @@
     ) {
       state.fruitSpawnedCount++;
       const fruitType = FRUIT_TYPES[Math.min(FRUIT_TYPES.length - 1, state.level - 1)];
-      state.fruit = {
-        x: 13.5,
-        y: 17,
-        type: fruitType,
-        timer: 10.0,
-      };
+      state.fruit = { x: 13.5, y: 17, type: fruitType, timer: 10.0 };
     }
   }
 
   function updatePlayer(state, p, dt, callbacks) {
-    const {
-      COLS,
-      ROWS,
-      DIRS,
-      wrapCol,
-      canEntityPass,
-      oppositeDir,
-      isAtCenter,
-      distToNextCenter,
-    } = PacManDuo.Labyrinthe;
+    const { COLS, ROWS, DIRS } = PacManDuo.Config;
+    const { wrapCol, canEntityPass, oppositeDir, isAtCenter, distToNextCenter } =
+      PacManDuo.Labyrinthe;
 
     if (!p.alive) {
       if (p.lives > 0 && p.respawnTimer > 0) {
@@ -133,11 +120,10 @@
 
     if (p.desiredTimer > 0) {
       p.desiredTimer -= dt;
-      if (p.desiredTimer <= 0) {
-        p.desiredDir = DIRS.NONE;
-      }
+      if (p.desiredTimer <= 0) p.desiredDir = DIRS.NONE;
     }
 
+    // Demi-tour immédiat autorisé à tout moment
     if (p.desiredDir !== DIRS.NONE && p.desiredDir === oppositeDir(p.dir)) {
       p.dir = p.desiredDir;
       p.desiredDir = DIRS.NONE;
@@ -175,7 +161,6 @@
         distToNextCenter(p.x, p.dir.x),
         distToNextCenter(p.y, p.dir.y)
       );
-
       const move = Math.min(remaining, stepToCenter);
       p.x += p.dir.x * move;
       p.y += p.dir.y * move;
@@ -186,10 +171,9 @@
       remaining -= move;
     }
 
-    if (p.dir !== DIRS.NONE) {
-      p.mouthPhase += dt * 15;
-    }
+    if (p.dir !== DIRS.NONE) p.mouthPhase += dt * 15;
 
+    // Collecte des gommes et super-gommes
     const col = wrapCol(Math.round(p.x));
     const row = Math.round(p.y);
     if (row >= 0 && row < ROWS) {
@@ -221,63 +205,9 @@
     }
   }
 
-  function drawPacMan(ctx, state, p) {
-    const { TILE, DIRS } = PacManDuo.Labyrinthe;
-    if (!p.alive) return;
-    if (p.invulnTimer > 0 && Math.floor(state.animTime * 14) % 2 === 0) return;
-
-    const cx = (p.x + 0.5) * TILE;
-    const cy = (p.y + 0.5) * TILE;
-    const radius = TILE * 0.46;
-
-    const mouthOpen =
-      p.dir === DIRS.NONE ? 0.25 : 0.08 + Math.abs(Math.sin(p.mouthPhase)) * 0.34;
-    const facing = p.dir === DIRS.NONE ? p.spawnDir.angle : p.dir.angle;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(facing);
-
-    ctx.shadowColor = p.glow;
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = p.color;
-
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, radius, mouthOpen, Math.PI * 2 - mouthOpen);
-    ctx.closePath();
-    ctx.fill();
-
-    // Bandeau cyan sur J2 pour le distinguer immédiatement
-    if (p.id === 2) {
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = '#00e5ff';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius * 0.68, -Math.PI * 0.85, -Math.PI * 0.28);
-      ctx.stroke();
-    }
-
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#090d16';
-    ctx.beginPath();
-    ctx.arc(radius * 0.12, -radius * 0.48, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-
-    if (state.phase === 'ready') {
-      ctx.fillStyle = p.color;
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(p.name, cx, cy - 13);
-    }
-  }
-
   PacManDuo.Joueurs = {
     createPlayers,
     queueDirection,
     updatePlayer,
-    drawPacMan,
   };
 })(window);
