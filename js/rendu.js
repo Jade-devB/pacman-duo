@@ -3,10 +3,6 @@
 
   const PacManDuo = (global.PacManDuo = global.PacManDuo || {});
 
-  /**
-   * Pré-rend les murs néon sur un canvas hors-écran pour éviter de recalculer
-   * 868 cases avec shadowBlur à chaque image (60 FPS).
-   */
   function buildWallLayer(wallStroke, wallGlow) {
     const { COLS, ROWS, TILE, RAW_MAP } = PacManDuo.Config;
     const { isWall } = PacManDuo.Labyrinthe;
@@ -15,7 +11,6 @@
     offscreen.width = COLS * TILE;
     offscreen.height = ROWS * TILE;
     const octx = offscreen.getContext('2d');
-
     octx.fillStyle = '#03040a';
     octx.fillRect(0, 0, offscreen.width, offscreen.height);
 
@@ -28,34 +23,16 @@
         if (ch === '#') {
           octx.fillStyle = '#081233';
           octx.fillRect(px, py, TILE, TILE);
-
           octx.strokeStyle = wallStroke;
           octx.lineWidth = 2.2;
           octx.shadowColor = wallGlow;
           octx.shadowBlur = 6;
 
-          const n = r > 0 ? RAW_MAP[r - 1][c] : 'X';
-          const s = r < ROWS - 1 ? RAW_MAP[r + 1][c] : 'X';
-          const w = c > 0 ? RAW_MAP[r][c - 1] : 'X';
-          const e = c < COLS - 1 ? RAW_MAP[r][c + 1] : 'X';
-
           octx.beginPath();
-          if (!isWall(n)) {
-            octx.moveTo(px + 1, py + 2);
-            octx.lineTo(px + TILE - 1, py + 2);
-          }
-          if (!isWall(s)) {
-            octx.moveTo(px + 1, py + TILE - 2);
-            octx.lineTo(px + TILE - 1, py + TILE - 2);
-          }
-          if (!isWall(w)) {
-            octx.moveTo(px + 2, py + 1);
-            octx.lineTo(px + 2, py + TILE - 1);
-          }
-          if (!isWall(e)) {
-            octx.moveTo(px + TILE - 2, py + 1);
-            octx.lineTo(px + TILE - 2, py + TILE - 1);
-          }
+          if (!isWall(r > 0 ? RAW_MAP[r - 1][c] : 'X')) { octx.moveTo(px + 1, py + 2); octx.lineTo(px + TILE - 1, py + 2); }
+          if (!isWall(r < ROWS - 1 ? RAW_MAP[r + 1][c] : 'X')) { octx.moveTo(px + 1, py + TILE - 2); octx.lineTo(px + TILE - 1, py + TILE - 2); }
+          if (!isWall(c > 0 ? RAW_MAP[r][c - 1] : 'X')) { octx.moveTo(px + 2, py + 1); octx.lineTo(px + 2, py + TILE - 1); }
+          if (!isWall(c < COLS - 1 ? RAW_MAP[r][c + 1] : 'X')) { octx.moveTo(px + TILE - 2, py + 1); octx.lineTo(px + TILE - 2, py + TILE - 1); }
           octx.stroke();
           octx.shadowBlur = 0;
         } else if (ch === '-') {
@@ -68,7 +45,6 @@
         }
       }
     }
-
     return offscreen;
   }
 
@@ -81,7 +57,6 @@
       const { COLS, ROWS, TILE } = PacManDuo.Config;
       const pulse = 5.2 + Math.sin(state.animTime * 8) * 1.4;
 
-      // Dessine toutes les petites gommes en un seul chemin (très rapide)
       ctx.fillStyle = '#fde68a';
       ctx.beginPath();
       for (let r = 0; r < ROWS; r++) {
@@ -96,7 +71,6 @@
       }
       ctx.fill();
 
-      // Super-gommes pulsantes
       ctx.fillStyle = '#fef08a';
       ctx.shadowColor = '#facc15';
       ctx.shadowBlur = 10;
@@ -126,7 +100,6 @@
       ctx.beginPath();
       ctx.arc(cx, cy + 1, 6.5, 0, Math.PI * 2);
       ctx.fill();
-
       ctx.strokeStyle = type.accent;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -139,41 +112,47 @@
     function drawPacMan(state, p) {
       const { TILE, DIRS } = PacManDuo.Config;
       if (!p.alive) return;
-      if (p.invulnTimer > 0 && Math.floor(state.animTime * 14) % 2 === 0) return;
+      const isDying = state.phase === 'dying' && state.dyingPlayerId === p.id;
+      if (!isDying && p.invulnTimer > 0 && Math.floor(state.animTime * 14) % 2 === 0) return;
 
       const cx = (p.x + 0.5) * TILE;
       const cy = (p.y + 0.5) * TILE;
       const radius = TILE * 0.46;
-      const mouthOpen = p.dir === DIRS.NONE ? 0.25 : 0.08 + Math.abs(Math.sin(p.mouthPhase)) * 0.34;
-      const facing = p.dir === DIRS.NONE ? p.spawnDir.angle : p.dir.angle;
+      const mouthOpen = isDying
+        ? Math.min(Math.PI, 0.2 + state.dyingProgress * (Math.PI - 0.2))
+        : p.dir === DIRS.NONE ? 0.25 : 0.08 + Math.abs(Math.sin(p.mouthPhase)) * 0.34;
+      const facing = isDying ? -Math.PI / 2 : p.dir === DIRS.NONE ? p.spawnDir.angle : p.dir.angle;
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(facing);
 
-      ctx.shadowColor = p.glow;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, radius, mouthOpen, Math.PI * 2 - mouthOpen);
-      ctx.closePath();
-      ctx.fill();
-
-      if (p.id === 2) {
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = '#00e5ff';
-        ctx.lineWidth = 2.4;
+      if (mouthOpen < Math.PI - 0.02) {
+        ctx.shadowColor = p.glow;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(0, 0, radius * 0.68, -Math.PI * 0.85, -Math.PI * 0.28);
-        ctx.stroke();
-      }
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, radius, mouthOpen, Math.PI * 2 - mouthOpen);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#090d16';
-      ctx.beginPath();
-      ctx.arc(radius * 0.12, -radius * 0.48, 1.8, 0, Math.PI * 2);
-      ctx.fill();
+        if (p.id === 2 && !isDying) {
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#00e5ff';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius * 0.68, -Math.PI * 0.85, -Math.PI * 0.28);
+          ctx.stroke();
+        }
+        if (!isDying) {
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#090d16';
+          ctx.beginPath();
+          ctx.arc(radius * 0.12, -radius * 0.48, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.restore();
 
       if (state.phase === 'ready') {
@@ -190,7 +169,7 @@
       const cy = (g.y + 0.5) * TILE;
       const r = TILE * 0.45;
       const isFright = g.mode === 'frightened';
-      const isEaten = g.mode === 'eaten';
+      const isEaten = g.mode === 'eaten' || g.mode === 'entering';
 
       let bodyColor = g.color;
       if (isFright) {
@@ -202,13 +181,13 @@
       ctx.translate(cx, cy);
 
       if (!isEaten) {
+        const wave = Math.sin(state.animTime * 14 + g.x) * 1.4;
         ctx.shadowColor = bodyColor;
         ctx.shadowBlur = 8;
         ctx.fillStyle = bodyColor;
         ctx.beginPath();
         ctx.arc(0, -1, r, Math.PI, 0, false);
         ctx.lineTo(r, r);
-        const wave = Math.sin(state.animTime * 14 + g.x) * 1.4;
         ctx.lineTo(r * 0.55, r - 2.5 + wave);
         ctx.lineTo(r * 0.18, r);
         ctx.lineTo(-r * 0.18, r - 2.5 - wave);
@@ -241,7 +220,6 @@
         ctx.arc(-3.4, -2, 3.1, 0, Math.PI * 2);
         ctx.arc(3.4, -2, 3.1, 0, Math.PI * 2);
         ctx.fill();
-
         ctx.fillStyle = '#0f172a';
         ctx.beginPath();
         ctx.arc(-3.4 + lx, -2 + ly, 1.6, 0, Math.PI * 2);
@@ -272,18 +250,13 @@
         ctx.font = '900 17px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(
-          isReady ? 'PRÊT !' : `NIVEAU ${state.level} TERMINÉ !`,
-          (COLS * TILE) / 2,
-          17.3 * TILE
-        );
+        ctx.fillText(isReady ? 'PRÊT !' : `NIVEAU ${state.level} TERMINÉ !`, (COLS * TILE) / 2, 17.3 * TILE);
         ctx.restore();
       }
     }
 
     return function render(state) {
-      const flash =
-        state.phase === 'level_clear' && Math.floor(state.animTime * 8) % 2 === 0;
+      const flash = state.phase === 'level_clear' && Math.floor(state.animTime * 8) % 2 === 0;
       ctx.drawImage(flash ? wallFlash : wallNormal, 0, 0);
       drawPellets(state);
       drawFruit(state);

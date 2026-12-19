@@ -99,6 +99,13 @@
         this.playTone(f, f, 0.12, 'triangle', 0.08, i * 0.09);
       });
     }
+
+    extraLife() {
+      const notes = [784, 988, 1175, 1568];
+      notes.forEach((f, i) => {
+        this.playTone(f, f, 0.1, 'triangle', 0.085, i * 0.08);
+      });
+    }
   }
 
   PacManDuo.SoundFX = SoundFX;
