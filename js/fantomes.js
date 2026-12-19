@@ -3,59 +3,73 @@
 
   const PacManDuo = (global.PacManDuo = global.PacManDuo || {});
 
-  function createGhosts(state) {
-    const { DIRS } = PacManDuo.Config;
-    const speedBoost = Math.min(2.0, (state.level - 1) * 0.28);
-    const baseSpeed = 6.3 + speedBoost;
+  function setupGhosts(state, afterDeath = false) {
+    const { DIRS, POST_DEATH_RELEASE_DOTS } = PacManDuo.Config;
+    const spec = state.levelSpec;
+    const thresholds = afterDeath ? POST_DEATH_RELEASE_DOTS : spec.releaseDots;
+
+    if (afterDeath) {
+      state.elroySuspended = true;
+    } else {
+      state.elroySuspended = false;
+    }
+
+    state.houseDotsCounter = 0;
+    state.dotInactivityTimer = 0;
+    state.houseExitCooldown = 0.5;
 
     state.ghosts = [
       {
+        id: 'blinky',
         name: 'Blinky',
         color: '#ff3b5c',
-        x: 13,
+        x: 13.5,
         y: 11,
         dir: DIRS.LEFT,
-        homeX: 25,
-        homeY: 1,
         mode: 'active',
-        houseTimer: 0,
-        speed: baseSpeed + 0.15,
+        releaseDots: 0,
+        targetPlayerId: 1,
+        reversePending: false,
+        frightenedQueued: false,
       },
       {
+        id: 'pinky',
         name: 'Pinky',
         color: '#ff77cc',
-        x: 13,
+        x: 13.5,
         y: 14,
-        dir: DIRS.UP,
-        homeX: 2,
-        homeY: 1,
+        dir: DIRS.DOWN,
         mode: 'house',
-        houseTimer: 0.9,
-        speed: baseSpeed,
+        releaseDots: thresholds.pinky,
+        targetPlayerId: 2,
+        reversePending: false,
+        frightenedQueued: false,
       },
       {
+        id: 'inky',
         name: 'Inky',
         color: '#22e6ff',
-        x: 12,
+        x: 11.8,
         y: 14,
         dir: DIRS.UP,
-        homeX: 25,
-        homeY: 29,
         mode: 'house',
-        houseTimer: Math.max(1.2, 3.0 - (state.level - 1) * 0.3),
-        speed: baseSpeed - 0.1,
+        releaseDots: thresholds.inky,
+        targetPlayerId: 2,
+        reversePending: false,
+        frightenedQueued: false,
       },
       {
+        id: 'clyde',
         name: 'Clyde',
         color: '#ff9f1c',
-        x: 15,
+        x: 15.2,
         y: 14,
         dir: DIRS.UP,
-        homeX: 2,
-        homeY: 29,
         mode: 'house',
-        houseTimer: Math.max(2.0, 5.2 - (state.level - 1) * 0.4),
-        speed: baseSpeed - 0.15,
+        releaseDots: thresholds.clyde,
+        targetPlayerId: 1,
+        reversePending: false,
+        frightenedQueued: false,
       },
     ];
 
@@ -66,106 +80,138 @@
     state.scatterMode = true;
   }
 
+  function createGhosts(state) {
+    setupGhosts(state, false);
+  }
+
+  function onDotEatenForHouse(state) {
+    state.houseDotsCounter = (state.houseDotsCounter || 0) + 1;
+    state.dotInactivityTimer = 0;
+  }
+
+  function updateHouseRelease(state, dt) {
+    if (!state.levelSpec) return;
+    state.houseExitCooldown = Math.max(0, state.houseExitCooldown - dt);
+    state.dotInactivityTimer += dt;
+
+    if (state.houseExitCooldown > 0) return;
+
+    const order = ['pinky', 'inky', 'clyde'];
+    const waiting = order
+      .map((id) => state.ghosts.find((g) => g.id === id))
+      .find((g) => g && g.mode === 'house');
+
+    if (!waiting) return;
+
+    const byDots = state.houseDotsCounter >= waiting.releaseDots;
+    const byTimer = state.dotInactivityTimer >= state.levelSpec.inactivityLimit;
+
+    if (byDots || byTimer) {
+      if (byTimer) state.dotInactivityTimer = 0;
+      waiting.mode = 'exiting';
+      state.houseExitCooldown = 1.2;
+      if (waiting.id === 'clyde') {
+        state.elroySuspended = false;
+      }
+    }
+  }
+
   function activateFrightenedMode(state) {
-    const { oppositeDir } = PacManDuo.Labyrinthe;
-    state.frightenedTimer = state.frightenedDuration;
+    state.frightenedTimer = state.levelSpec.frightDuration;
     state.ghostCombo = 0;
     state.ghosts.forEach((g) => {
-      if (g.mode === 'active' || g.mode === 'frightened') {
+      if (g.mode === 'active') {
         g.mode = 'frightened';
-        g.dir = oppositeDir(g.dir);
+        g.reversePending = true;
+      } else if (g.mode === 'frightened') {
+        g.reversePending = true;
+      } else if (g.mode === 'house' || g.mode === 'exiting') {
+        g.frightenedQueued = true;
       }
     });
   }
 
-  function getNearestAlivePlayer(state, gx, gy) {
-    let best = null;
-    let bestDist = Infinity;
-    for (const p of state.players) {
-      if (!p.alive) continue;
-      const d = (p.x - gx) ** 2 + (p.y - gy) ** 2;
-      if (d < bestDist) {
-        bestDist = d;
-        best = p;
+  function requestModeReversal(state) {
+    state.ghosts.forEach((g) => {
+      if (g.mode === 'active') {
+        g.reversePending = true;
       }
-    }
-    return best;
+    });
   }
 
-  function getGhostTarget(state, g) {
-    if (g.mode === 'eaten') return { x: 13, y: 14 };
-    if (g.mode === 'exiting') return { x: 13, y: 11 };
-    if (state.scatterMode) return { x: g.homeX, y: g.homeY };
+  function getGhostSpeed(state, g) {
+    const { BASE_SPEED } = PacManDuo.Config;
+    const { wrapCol, isTunnelTile } = PacManDuo.Labyrinthe;
+    const spec = state.levelSpec;
 
-    const target = getNearestAlivePlayer(state, g.x, g.y);
-    if (!target) return { x: g.homeX, y: g.homeY };
-
-    if (g.name === 'Blinky') return { x: target.x, y: target.y };
-    if (g.name === 'Pinky') {
-      return { x: target.x + target.dir.x * 4, y: target.y + target.dir.y * 4 };
+    if (g.mode === 'eaten' || g.mode === 'entering') return BASE_SPEED * 1.85;
+    if (g.mode === 'exiting') return spec.ghostTunnelSpeed;
+    if (isTunnelTile(wrapCol(Math.round(g.x)), Math.round(g.y))) {
+      return spec.ghostTunnelSpeed;
     }
-    if (g.name === 'Inky') {
-      const blinky = state.ghosts[0];
-      const aheadX = target.x + target.dir.x * 2;
-      const aheadY = target.y + target.dir.y * 2;
-      return { x: aheadX + (aheadX - blinky.x), y: aheadY + (aheadY - blinky.y) };
+    if (g.mode === 'frightened') return spec.ghostFrightSpeed;
+    if (PacManDuo.FantomesIA.isBlinkyElroy(state, g)) {
+      return state.pelletsRemaining <= spec.elroy2Dots ? spec.elroy2Speed : spec.elroy1Speed;
     }
-
-    const distSq = (target.x - g.x) ** 2 + (target.y - g.y) ** 2;
-    return distSq > 64 ? { x: target.x, y: target.y } : { x: g.homeX, y: g.homeY };
+    return spec.ghostNormalSpeed;
   }
 
-  function chooseGhostDirection(state, g, col, row) {
-    const { DIRS, DIR_LIST } = PacManDuo.Config;
-    const { canEntityPass, oppositeDir } = PacManDuo.Labyrinthe;
-    const allowGate = g.mode === 'exiting' || g.mode === 'eaten';
-    const rev = oppositeDir(g.dir);
-
-    let options = DIR_LIST.filter(
-      (d) => d !== rev && canEntityPass(state, col + d.x, row + d.y, true, allowGate)
-    );
-    if (options.length === 0) {
-      options = DIR_LIST.filter((d) => canEntityPass(state, col + d.x, row + d.y, true, allowGate));
-    }
-    if (options.length === 0) return DIRS.NONE;
-
-    if (g.mode === 'frightened') {
-      return options[Math.floor(Math.random() * options.length)];
-    }
-
-    const target = getGhostTarget(state, g);
-    let bestDir = options[0];
-    let bestDist = Infinity;
-    for (const d of options) {
-      const dist = (col + d.x - target.x) ** 2 + (row + d.y - target.y) ** 2;
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestDir = d;
-      }
-    }
-    return bestDir;
+  function moveToward(current, target, maxStep) {
+    const delta = target - current;
+    if (Math.abs(delta) <= maxStep) return target;
+    return current + Math.sign(delta) * maxStep;
   }
 
   function updateGhost(state, g, dt) {
     const { COLS, DIRS } = PacManDuo.Config;
-    const { wrapCol, isAtCenter, distToNextCenter } = PacManDuo.Labyrinthe;
+    const { wrapCol, canEntityPass, oppositeDir, isAtCenter, distToNextCenter } =
+      PacManDuo.Labyrinthe;
+    const { chooseGhostDirection } = PacManDuo.FantomesIA;
 
     if (g.mode === 'house') {
-      g.houseTimer -= dt;
-      g.y = 14 + Math.sin(state.animTime * 5 + g.x) * 0.18;
-      if (g.houseTimer <= 0) {
-        g.y = 14;
-        g.x = Math.round(g.x);
-        g.mode = 'exiting';
-        g.dir = DIRS.UP;
+      g.y = 14 + Math.sin(state.animTime * 5 + g.x) * 0.22;
+      return;
+    }
+
+    const speed = getGhostSpeed(state, g);
+
+    if (g.mode === 'exiting') {
+      const step = speed * dt;
+      if (Math.abs(g.x - 13.5) > 1e-4) {
+        g.dir = g.x < 13.5 ? DIRS.RIGHT : DIRS.LEFT;
+        g.x = moveToward(g.x, 13.5, step);
+        return;
+      }
+      g.x = 13.5;
+      g.dir = DIRS.UP;
+      g.y = moveToward(g.y, 11.0, step);
+      if (g.y <= 11.0) {
+        g.y = 11.0;
+        g.dir = DIRS.LEFT;
+        g.reversePending = false;
+        g.mode = g.frightenedQueued && state.frightenedTimer > 0 ? 'frightened' : 'active';
+        g.frightenedQueued = false;
       }
       return;
     }
 
-    let speed = g.speed;
-    if (g.mode === 'frightened') speed *= 0.62;
-    else if (g.mode === 'eaten') speed *= 1.85;
-    else if (Math.round(g.y) === 14 && (g.x < 5 || g.x > 22)) speed *= 0.65;
+    if (g.mode === 'entering') {
+      const step = speed * dt;
+      if (Math.abs(g.x - 13.5) > 1e-4) {
+        g.dir = g.x < 13.5 ? DIRS.RIGHT : DIRS.LEFT;
+        g.x = moveToward(g.x, 13.5, step);
+        return;
+      }
+      g.x = 13.5;
+      g.dir = DIRS.DOWN;
+      g.y = moveToward(g.y, 14.0, step);
+      if (g.y >= 14.0) {
+        g.y = 14.0;
+        g.frightenedQueued = false;
+        g.mode = 'exiting';
+      }
+      return;
+    }
 
     let remaining = speed * dt;
     let guard = 0;
@@ -179,14 +225,23 @@
         g.x = cx;
         g.y = cy;
 
-        if (g.mode === 'exiting' && cy === 11) {
-          g.mode = state.frightenedTimer > 0 ? 'frightened' : 'active';
-        } else if (g.mode === 'eaten' && cy === 14 && (cx === 13 || cx === 14)) {
-          g.mode = 'exiting';
-          g.dir = DIRS.UP;
+        if (g.mode === 'eaten' && cy === 11 && (cx === 13 || cx === 14)) {
+          g.mode = 'entering';
+          break;
         }
 
-        g.dir = chooseGhostDirection(state, g, cx, cy);
+        if (g.reversePending) {
+          g.reversePending = false;
+          const rev = oppositeDir(g.dir);
+          if (rev !== DIRS.NONE && canEntityPass(state, cx + rev.x, cy + rev.y, true, false)) {
+            g.dir = rev;
+          } else {
+            g.dir = chooseGhostDirection(state, g, cx, cy);
+          }
+        } else {
+          g.dir = chooseGhostDirection(state, g, cx, cy);
+        }
+
         if (g.dir === DIRS.NONE) break;
       }
 
@@ -210,7 +265,9 @@
       if (!p.alive) continue;
 
       for (const g of state.ghosts) {
-        if (g.mode === 'house' || g.mode === 'eaten') continue;
+        if (g.mode === 'house' || g.mode === 'exiting' || g.mode === 'entering' || g.mode === 'eaten') {
+          continue;
+        }
 
         const dx = p.x - g.x;
         const dy = p.y - g.y;
@@ -222,33 +279,9 @@
             callbacks.addScore(p, pts, g.x, g.y - 0.4);
             callbacks.sfx.eatGhost();
           } else if (p.invulnTimer <= 0) {
-            p.lives -= 1;
-            p.alive = false;
-            callbacks.sfx.death();
-
-            if (p.lives > 0) {
-              p.respawnTimer = 1.6;
-              state.popups.push({
-                x: p.x,
-                y: p.y - 0.3,
-                text: `${p.name} -1 ❤️`,
-                color: '#ff3b5c',
-                life: 1.3,
-              });
-            } else {
-              state.popups.push({
-                x: p.x,
-                y: p.y - 0.3,
-                text: `${p.name} KO!`,
-                color: '#ff3b5c',
-                life: 1.6,
-              });
-            }
-
-            if (!state.players.some((pl) => pl.lives > 0)) {
-              callbacks.onGameOver();
-              return;
-            }
+            callbacks.onPlayerHit(p);
+            if (state.phase !== 'playing') return;
+            break;
           }
         }
       }
@@ -256,8 +289,13 @@
   }
 
   PacManDuo.Fantomes = {
+    setupGhosts,
     createGhosts,
+    onDotEatenForHouse,
+    updateHouseRelease,
     activateFrightenedMode,
+    requestModeReversal,
+    getGhostSpeed,
     updateGhost,
     handleCollisions,
   };
